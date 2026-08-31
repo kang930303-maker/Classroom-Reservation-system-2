@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>집현전(集賢殿) - 국사학과 강의실 대여 및 이용 시스템</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header>
+    <div class="header-container">
+      <a href="/" class="brand">
+        <div class="brand-icon">집</div>
+        <div class="brand-text">
+          <h1>집현전 (集賢殿)</h1>
+          <p>국사학과 강의실 대여 및 이용 시스템</p>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <button onclick="openShareModal()" class="btn btn-outline btn-sm" title="카카오톡 공유 및 QR코드">
+          <i class="fa-solid fa-share-nodes"></i> 모바일/카톡 공유
+        </button>
+        {% if user %}
+          <span style="font-size: 0.85rem; opacity: 0.9; margin: 0 4px;">
+            <strong>{{ user.name }}</strong>님 ({{ "조교" if user.role == "admin" else "학생" }})
+          </span>
+          {% if user.role == "admin" %}
+            <a href="/admin" class="btn btn-accent btn-sm">
+              <i class="fa-solid fa-shield-halved"></i> 조교 관리실
+            </a>
+          {% else %}
+            <button onclick="openMyReservationsModal()" class="btn btn-outline btn-sm">
+              <i class="fa-solid fa-list-check"></i> 내 예약
+            </button>
+          {% endif %}
+          <button onclick="handleLogout()" class="btn btn-outline btn-sm">로그아웃</button>
+        {% else %}
+          <button onclick="openModal('loginModal')" class="btn btn-outline btn-sm">
+            <i class="fa-solid fa-right-to-bracket"></i> 로그인 / 가입
+          </button>
+          <a href="/admin" class="btn btn-accent btn-sm">
+            <i class="fa-solid fa-user-shield"></i> 조교 로그인
+          </a>
+        {% endif %}
+        <button onclick="openBookingModal()" class="btn btn-primary btn-sm" style="font-weight: 700;">
+          <i class="fa-solid fa-calendar-plus"></i> 대여 신청
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="card" style="background: #EFF6FF; border-color: #BFDBFE; margin-bottom: 1rem; padding: 0.9rem 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <i class="fa-solid fa-circle-info" style="color: #2563EB; font-size: 1.2rem;"></i>
+          <span style="font-size: 0.875rem; color: #1E3A8A;">
+            <strong>[이용 수칙]</strong> 대여 신청은 <strong>선착순</strong>이며, <strong>최소 이용 하루 전</strong>까지 신청하셔야 합니다. (학생 신청: <strong>인317호</strong> 가능 / 인107·인131호는 조교 전용)
+          </span>
+        </div>
+        <div class="legend-bar">
+          <div class="legend-item"><span class="legend-dot" style="background: #2563EB;"></span> 수업</div>
+          <div class="legend-item"><span class="legend-dot" style="background: #059669;"></span> 일반 대여</div>
+          <div class="legend-item"><span class="legend-dot" style="background: #F59E0B;"></span> 승인 대기</div>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="padding: 1rem 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <button onclick="changeDate(-1)" class="btn btn-secondary btn-sm"><i class="fa-solid fa-chevron-left"></i> 전날</button>
+          <button onclick="goToToday()" class="btn btn-secondary btn-sm">오늘</button>
+          <button onclick="changeDate(1)" class="btn btn-secondary btn-sm">다음날 <i class="fa-solid fa-chevron-right"></i></button>
+          <input type="date" id="selectedDateInput" class="form-control" style="width: auto; padding: 0.35rem 0.5rem; font-weight: 600;" onchange="handleDateChange(this.value)">
+          <span id="dateDisplay" style="font-weight: 800; font-size: 1.05rem; margin-left: 0.35rem; color: #0F172A;"></span>
+        </div>
+        <div class="room-pills" id="roomPills">
+          <button class="room-pill active" onclick="filterRoom('ALL')">전체 공간</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="padding: 1rem;">
+      <div class="card-header" style="margin-bottom: 0.75rem;">
+        <div class="card-title">
+          <i class="fa-solid fa-clock" style="color: #2563EB;"></i>
+          <span>실시간 강의실 이용 시간표 현황</span>
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button onclick="loadReservations()" class="btn btn-secondary btn-sm" title="새로고침">
+            <i class="fa-solid fa-arrows-rotate"></i> 실시간 갱신
+          </button>
+        </div>
+      </div>
+      <div class="timetable-wrapper">
+        <div class="timetable-grid" id="timetableGrid">
+          <div class="grid-header-cell" style="grid-column: 1;">공간</div>
+          <div class="grid-header-cell">08:00</div>
+          <div class="grid-header-cell">09:00</div>
+          <div class="grid-header-cell">10:00</div>
+          <div class="grid-header-cell">11:00</div>
+          <div class="grid-header-cell">12:00</div>
+          <div class="grid-header-cell">13:00</div>
+          <div class="grid-header-cell">14:00</div>
+          <div class="grid-header-cell">15:00</div>
+          <div class="grid-header-cell">16:00</div>
+          <div class="grid-header-cell">17:00</div>
+          <div class="grid-header-cell">18:00</div>
+          <div class="grid-header-cell">19:00</div>
+          <div class="grid-header-cell">20:00</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <i class="fa-solid fa-list" style="color: #0D9488;"></i>
+          <span>일일 상세 대여 내역</span>
+        </div>
+      </div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+          <thead>
+            <tr style="background: #F1F5F9; border-bottom: 2px solid var(--border); text-align: center;">
+              <th style="padding: 0.6rem;">강의실</th>
+              <th style="padding: 0.6rem;">시간</th>
+              <th style="padding: 0.6rem;">구분</th>
+              <th style="padding: 0.6rem;">사용 목적</th>
+              <th style="padding: 0.6rem;">대여자</th>
+              <th style="padding: 0.6rem;">인원</th>
+              <th style="padding: 0.6rem;">상태</th>
+            </tr>
+          </thead>
+          <tbody id="dailyReservationTable">
+            <tr>
+              <td colspan="7" style="text-align: center; padding: 2rem; color: #94A3B8;">대여 일정을 불러오는 중입니다...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- 대여 신청 모달 -->
+  <div class="modal-overlay" id="bookingModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 style="font-size: 1.1rem; color: #0F172A; display: flex; align-items: center; gap: 0.5rem;">
+          <i class="fa-solid fa-calendar-plus" style="color: #2563EB;"></i> 강의실 대여 신청
+        </h3>
+        <button onclick="closeModal('bookingModal')" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: #64748B;">&times;</button>
+      </div>
+      <form id="bookingForm" onsubmit="submitBooking(event)">
+        <div class="modal-body">
+          <div style="background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 0.6rem 0.8rem; margin-bottom: 1rem; border-radius: 4px; font-size: 0.8rem; color: #92400E;">
+            <strong>* 이용 수칙</strong>: 최소 이용 <strong>하루 전</strong>까지 신청해야 승인 처리됩니다. 선착순으로 접수되며 승인 시 등록된 연락처로 안내 문자가 자동 발송됩니다.
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">대여 공간 선택 *</label>
+            <select id="bookClassroom" class="form-control" required onchange="handleRoomSelectChange(this.value)">
+            </select>
+            <small id="roomHelpText" style="color: #64748B; font-size: 0.75rem; display: block; margin-top: 0.25rem;"></small>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">대여 일자 *</label>
+              <input type="date" id="bookDate" class="form-control" required onchange="validateBookingDate(this.value)">
+            </div>
+            <div class="form-group">
+              <label class="form-label">사용 인원수 (명) *</label>
+              <input type="number" id="bookHeadcount" class="form-control" min="1" max="100" value="2" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">시작 시간 *</label>
+              <select id="bookStartTime" class="form-control" required>
+                <option value="09:00">09:00</option>
+                <option value="10:00">10:00</option>
+                <option value="11:00">11:00</option>
+                <option value="12:00">12:00</option>
+                <option value="13:00">13:00</option>
+                <option value="14:00">14:00</option>
+                <option value="15:00">15:00</option>
+                <option value="16:00">16:00</option>
+                <option value="17:00">17:00</option>
+                <option value="18:00">18:00</option>
+                <option value="19:00">19:00</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">종료 시간 *</label>
+              <select id="bookEndTime" class="form-control" required>
+                <option value="10:00">10:00</option>
+                <option value="11:00">11:00</option>
+                <option value="12:00">12:00</option>
+                <option value="13:00">13:00</option>
+                <option value="14:00">14:00</option>
+                <option value="15:00">15:00</option>
+                <option value="16:00">16:00</option>
+                <option value="17:00">17:00</option>
+                <option value="18:00">18:00</option>
+                <option value="19:00">19:00</option>
+                <option value="20:00">20:00</option>
+                <option value="21:00">21:00</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">대여자 성명 *</label>
+              <input type="text" id="bookName" class="form-control" placeholder="홍길동" required value="{{ user.name if user else '' }}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">연락처 (문자 수신 번호) *</label>
+              <input type="tel" id="bookPhone" class="form-control" placeholder="010-1234-5678" required value="{{ user.phone if user else '' }}">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">학번 (선택)</label>
+              <input type="text" id="bookStudentId" class="form-control" placeholder="20261234" value="{{ user.username if user and user.role == 'student' else '' }}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">사용 목적 카테고리 *</label>
+              <select id="bookCategory" class="form-control" required>
+                <option value="수업">수업</option>
+                <option value="회의">회의</option>
+                <option value="대학원세미나">대학원세미나</option>
+                <option value="스터디">스터디</option>
+                <option value="기타 모임">기타 모임</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">상세 목적 및 사용 장비 (선택)</label>
+            <input type="text" id="bookPurposeDetail" class="form-control" placeholder="예: 한국사 스터디, 빔프로젝터 사용">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" onclick="closeModal('bookingModal')" class="btn btn-secondary">취소</button>
+          <button type="submit" class="btn btn-primary" id="btnSubmitBooking">대여 신청서 제출</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 로그인 & 회원가입 모달 -->
+  <div class="modal-overlay" id="loginModal">
+    <div class="modal-content" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3 id="authModalTitle" style="font-size: 1.1rem; color: #0F172A;">학생 / 조교 로그인</h3>
+        <button onclick="closeModal('loginModal')" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: #64748B;">&times;</button>
+      </div>
+      <div id="loginFormContainer" class="modal-body">
+        <form onsubmit="handleLoginSubmit(event)">
+          <div class="form-group">
+            <label class="form-label">아이디 (학번 / 관리자ID)</label>
+            <input type="text" id="loginUsername" class="form-control" placeholder="학번 입력 (조교는 admin)" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">비밀번호</label>
+            <input type="password" id="loginPassword" class="form-control" placeholder="비밀번호" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">로그인</button>
+        </form>
+        <div style="text-align: center; margin-top: 1rem; font-size: 0.85rem; color: #64748B;">
+          처음 이용하시나요? <a href="javascript:void(0)" onclick="toggleAuthMode('register')" style="color: #2563EB; font-weight: 600;">학생 회원가입</a>
+        </div>
+      </div>
+
+      <div id="registerFormContainer" class="modal-body" style="display: none;">
+        <form onsubmit="handleRegisterSubmit(event)">
+          <div class="form-group">
+            <label class="form-label">학번 (아이디) *</label>
+            <input type="text" id="regUsername" class="form-control" placeholder="예: 20261234" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">성명 *</label>
+            <input type="text" id="regName" class="form-control" placeholder="홍길동" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">연락처 *</label>
+            <input type="tel" id="regPhone" class="form-control" placeholder="010-0000-0000" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">비밀번호 *</label>
+            <input type="password" id="regPassword" class="form-control" placeholder="비밀번호 설정" required>
+          </div>
+          <button type="submit" class="btn btn-success" style="width: 100%; margin-top: 0.5rem;">가입 완료</button>
+        </form>
+        <div style="text-align: center; margin-top: 1rem; font-size: 0.85rem; color: #64748B;">
+          이미 계정이 있으신가요? <a href="javascript:void(0)" onclick="toggleAuthMode('login')" style="color: #2563EB; font-weight: 600;">로그인하기</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모바일/카카오톡 공유 모달 -->
+  <div class="modal-overlay" id="shareModal">
+    <div class="modal-content" style="max-width: 440px; text-align: center;">
+      <div class="modal-header">
+        <h3 style="font-size: 1.1rem; color: #0F172A;"><i class="fa-solid fa-mobile-screen" style="color: #F59E0B;"></i> 모바일 및 카카오톡 접속</h3>
+        <button onclick="closeModal('shareModal')" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: #64748B;">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.9rem; color: #475569; margin-bottom: 1rem;">
+          스마트폰 카메라로 아래 <strong>QR코드</strong>를 비추거나,<br><strong>링크 복사</strong> 후 카카오톡 대화방에 공유하세요!
+        </p>
+        <div style="background: #F8FAFC; padding: 1rem; border-radius: 12px; display: inline-block; border: 1px solid var(--border); margin-bottom: 1rem;">
+          <canvas id="qrCanvas" width="180" height="180"></canvas>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+          <button onclick="copyShareLink()" class="btn btn-accent" style="width: 100%;">
+            <i class="fa-solid fa-copy"></i> 카카오톡 공유 링크 복사하기
+          </button>
+          <a href="/mobile-share" class="btn btn-secondary" style="width: 100%;">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i> 모바일 전용 안내 페이지 열기
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 내 예약 내역 모달 -->
+  <div class="modal-overlay" id="myReservationsModal">
+    <div class="modal-content" style="max-width: 700px;">
+      <div class="modal-header">
+        <h3 style="font-size: 1.1rem; color: #0F172A;"><i class="fa-solid fa-list-check" style="color: #2563EB;"></i> 나의 대여 신청 내역</h3>
+        <button onclick="closeModal('myReservationsModal')" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: #64748B;">&times;</button>
+      </div>
+      <div class="modal-body" style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+          <thead>
+            <tr style="background: #F1F5F9; border-bottom: 1px solid var(--border); text-align: center;">
+              <th style="padding: 0.5rem;">강의실</th>
+              <th style="padding: 0.5rem;">일자 및 시간</th>
+              <th style="padding: 0.5rem;">목적</th>
+              <th style="padding: 0.5rem;">인원</th>
+              <th style="padding: 0.5rem;">상태</th>
+              <th style="padding: 0.5rem;">신청일시</th>
+            </tr>
+          </thead>
+          <tbody id="myReservationTableBody">
+            <tr><td colspan="6" style="text-align: center; padding: 1.5rem;">불러오는 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 실시간 알림 토스트 -->
+  <div class="live-alert-toast" id="liveToast">
+    <i class="fa-solid fa-bell" style="color: #F59E0B; font-size: 1.2rem;"></i>
+    <div>
+      <div style="font-weight: 700; font-size: 0.85rem;">실시간 신청 알림</div>
+      <div id="liveToastMsg" style="font-size: 0.75rem; opacity: 0.9;">새로운 대여 신청이 접수되었습니다.</div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    let currentDate = new Date();
+    let currentRoomFilter = 'ALL';
+    let allClassrooms = [];
+    let allReservations = [];
+    const currentUser = {{ user | tojson if user else 'null' }};
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initDateDisplay();
+      loadClassrooms();
+      loadReservations();
+    });
+
+    function initDateDisplay() {
+      const dateStr = formatDate(currentDate);
+      document.getElementById('selectedDateInput').value = dateStr;
+      document.getElementById('dateDisplay').innerText = `${dateStr} (${getDayOfWeekName(dateStr)})`;
+    }
+
+    function handleDateChange(val) {
+      if (!val) return;
+      currentDate = new Date(val + 'T00:00:00');
+      initDateDisplay();
+      loadReservations();
+    }
+
+    function changeDate(deltaDays) {
+      currentDate.setDate(currentDate.getDate() + deltaDays);
+      initDateDisplay();
+      loadReservations();
+    }
+
+    function goToToday() {
+      currentDate = new Date();
+      initDateDisplay();
+      loadReservations();
+    }
+
+    async function loadClassrooms() {
+      try {
+        const resp = await fetch('/api/classrooms');
+        const data = await resp.json();
+        allClassrooms = data.classrooms;
+        renderRoomPills();
+        populateRoomSelect();
+      } catch (e) {
+        console.error('공간 불러오기 실패:', e);
+      }
+    }
+
+    function renderRoomPills() {
+      const container = document.getElementById('roomPills');
+      let html = `<button class="room-pill ${currentRoomFilter === 'ALL' ? 'active' : ''}" onclick="filterRoom('ALL')">전체 공간</button>`;
+      allClassrooms.forEach(r => {
+        const activeClass = currentRoomFilter === r.code ? 'active' : '';
+        const tag = r.allow_student ? '학생신청가능' : '조교전용';
+        html += `<button class="room-pill ${activeClass}" onclick="filterRoom('${r.code}')">${r.code}호 <span class="badge-tag">${tag}</span></button>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function populateRoomSelect() {
+      const select = document.getElementById('bookClassroom');
+      select.innerHTML = '';
+      allClassrooms.forEach(r => {
+        if (r.is_active) {
+          const opt = document.createElement('option');
+          opt.value = r.code;
+          opt.text = `${r.code}호 - ${r.name} (${r.allow_student ? '학생 신청 가능' : '조교/학과 전용'})`;
+          if (!r.allow_student && (!currentUser || currentUser.role !== 'admin')) {
+            opt.disabled = true;
+          }
+          select.appendChild(opt);
+        }
+      });
+      if (select.options.length > 0) {
+        handleRoomSelectChange(select.value);
+      }
+    }
+
+    function handleRoomSelectChange(code) {
+      const room = allClassrooms.find(r => r.code === code);
+      const helpEl = document.getElementById('roomHelpText');
+      if (room) {
+        helpEl.innerText = `수용인원: ${room.capacity}명 | 구비시설: ${room.equipment || '기본 강의 시설'}`;
+      }
+    }
+
+    function filterRoom(code) {
+      currentRoomFilter = code;
+      renderRoomPills();
+      renderTimetable();
+    }
+
+    async function loadReservations() {
+      const dateStr = formatDate(currentDate);
+      try {
+        const resp = await fetch(`/api/reservations?date=${dateStr}`);
+        const data = await resp.json();
+        allReservations = data.reservations;
+        renderTimetable();
+        renderDailyTable();
+      } catch (e) {
+        console.error('예약 로드 실패:', e);
+      }
+    }
+
+    function renderTimetable() {
+      const grid = document.getElementById('timetableGrid');
+      let headerHtml = `<div class="grid-header-cell" style="grid-column: 1;">공간</div><div class="grid-header-cell">08:00</div><div class="grid-header-cell">09:00</div><div class="grid-header-cell">10:00</div><div class="grid-header-cell">11:00</div><div class="grid-header-cell">12:00</div><div class="grid-header-cell">13:00</div><div class="grid-header-cell">14:00</div><div class="grid-header-cell">15:00</div><div class="grid-header-cell">16:00</div><div class="grid-header-cell">17:00</div><div class="grid-header-cell">18:00</div><div class="grid-header-cell">19:00</div><div class="grid-header-cell">20:00</div>`;
+      const displayRooms = currentRoomFilter === 'ALL' ? allClassrooms.filter(r => r.is_active) : allClassrooms.filter(r => r.code === currentRoomFilter && r.is_active);
+      let rowsHtml = '';
+      displayRooms.forEach(room => {
+        const roomReservations = allReservations.filter(r => r.classroom_code === room.code && r.status !== '반려' && r.status !== '취소');
+        let blocksHtml = '';
+        roomReservations.forEach(res => {
+          const sParts = res.start_time.split(':').map(Number);
+          const eParts = res.end_time.split(':').map(Number);
+          const startDec = sParts[0] + sParts[1] / 60;
+          const endDec = eParts[0] + eParts[1] / 60;
+          const baseHour = 8; const totalHours = 13;
+          const leftPercent = Math.max(0, ((startDec - baseHour) / totalHours) * 100);
+          const widthPercent = Math.min(100 - leftPercent, ((endDec - startDec) / totalHours) * 100);
+          let blockClass = 'block-rental';
+          if (res.rental_type === '수업' || res.purpose_category === '수업') {
+            blockClass = 'block-class';
+          } else if (res.status === '대기') {
+            blockClass = 'block-pending';
+          }
+          blocksHtml += `<div class="time-slot-block ${blockClass}" style="left: ${leftPercent}%; width: ${widthPercent}%;" onclick="showReservationDetail(${res.id})"><strong style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${res.purpose_category} (${res.applicant_name})</strong><span style="font-size: 0.68rem; opacity: 0.9;">${res.start_time}~${res.end_time} [${res.status}]</span></div>`;
+        });
+        rowsHtml += `<div class="grid-room-label"><span style="font-size: 1rem; color: #1E3A8A;">${room.code}호</span><span style="font-size: 0.7rem; color: #64748B;">${room.allow_student ? '학생신청가능' : '조교전용'}</span></div><div class="grid-timeline-row">${blocksHtml}</div>`;
+      });
+      grid.innerHTML = headerHtml + rowsHtml;
+    }
+
+    function renderDailyTable() {
+      const tbody = document.getElementById('dailyReservationTable');
+      if (allReservations.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #94A3B8;">선택하신 일자에 등록된 대여 일정이 없습니다. 빈 시간대에 신청 가능합니다.</td></tr>`;
+        return;
+      }
+      let html = '';
+      allReservations.forEach(r => {
+        let badgeStyle = 'background: #DEF7EC; color: #03543F;';
+        if (r.status === '대기') badgeStyle = 'background: #FEF3C7; color: #92400E;';
+        if (r.status === '반려') badgeStyle = 'background: #FDE8E8; color: #9B1C1C;';
+        let typeBadge = r.rental_type === '수업' ? '<span style="background: #DBEAFE; color: #1E40AF; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 700;">수업</span>' : '<span style="background: #D1FAE5; color: #065F46; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 700;">일반대여</span>';
+        html += `<tr style="border-bottom: 1px solid var(--border); text-align: center;"><td style="padding: 0.6rem; font-weight: 700; color: #1E3A8A;">${r.classroom_code}호</td><td style="padding: 0.6rem;">${r.start_time} ~ ${r.end_time}</td><td style="padding: 0.6rem;">${typeBadge}</td><td style="padding: 0.6rem;">${r.purpose_category} ${r.purpose_detail ? `<small style='color:#64748B;'>(${r.purpose_detail})</small>` : ''}</td><td style="padding: 0.6rem;">${r.applicant_name}</td><td style="padding: 0.6rem;">${r.headcount}명</td><td style="padding: 0.6rem;"><span style="padding: 3px 8px; border-radius: 12px; font-weight: 700; font-size: 0.75rem; ${badgeStyle}">${r.status}</span></td></tr>`;
+      });
+      tbody.innerHTML = html;
+    }
+
+    function showReservationDetail(id) {
+      const res = allReservations.find(r => r.id === id);
+      if (!res) return;
+      alert(`[대여 상세 정보]
+- 강의실: ${res.classroom_code}호
+- 일시: ${res.res_date} (${res.start_time} ~ ${res.end_time})
+- 구분: ${res.rental_type} / ${res.purpose_category}
+- 대여자: ${res.applicant_name} (${res.headcount}명)
+- 상태: ${res.status}
+- 상세내용: ${res.purpose_detail || '없음'}`);
+    }
+
+    function openBookingModal() {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowStr = formatDate(tomorrow);
+      document.getElementById('bookDate').value = tomorrowStr;
+      document.getElementById('bookDate').min = tomorrowStr;
+      openModal('bookingModal');
+    }
+
+    function validateBookingDate(val) {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowStr = formatDate(tomorrow);
+      if (val < tomorrowStr && (!currentUser || currentUser.role !== 'admin')) {
+        alert('[이용 규칙] 대여 신청은 최소 하루 전까지만 가능합니다.
+당일 및 과거 일자는 신청할 수 없습니다.');
+        document.getElementById('bookDate').value = tomorrowStr;
+      }
+    }
+
+    async function submitBooking(event) {
+      event.preventDefault();
+      const payload = {
+        classroom_code: document.getElementById('bookClassroom').value,
+        res_date: document.getElementById('bookDate').value,
+        start_time: document.getElementById('bookStartTime').value,
+        end_time: document.getElementById('bookEndTime').value,
+        applicant_name: document.getElementById('bookName').value,
+        applicant_phone: document.getElementById('bookPhone').value,
+        applicant_student_id: document.getElementById('bookStudentId').value,
+        headcount: parseInt(document.getElementById('bookHeadcount').value) || 1,
+        purpose_category: document.getElementById('bookCategory').value,
+        rental_type: document.getElementById('bookCategory').value === '수업' ? '수업' : '일반대여',
+        purpose_detail: document.getElementById('bookPurposeDetail').value
+      };
+      try {
+        const resp = await fetch('/api/reservations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const result = await resp.json();
+        if (resp.ok) {
+          alert(`[신청 완료] ${result.message}
+조교 확인 후 승인되면 등록된 번호(${payload.applicant_phone})로 문자가 전송됩니다.`);
+          closeModal('bookingModal');
+          loadReservations();
+        } else {
+          alert(`[신청 실패] ${result.detail || '오류가 발생했습니다.'}`);
+        }
+      } catch (e) {
+        alert('서버와의 통신에 실패했습니다.');
+      }
+    }
+
+    function openShareModal() {
+      openModal('shareModal');
+      const shareUrl = window.location.origin;
+      generateQRCode('qrCanvas', shareUrl);
+    }
+
+    function toggleAuthMode(mode) {
+      const loginBox = document.getElementById('loginFormContainer');
+      const regBox = document.getElementById('registerFormContainer');
+      const title = document.getElementById('authModalTitle');
+      if (mode === 'register') {
+        loginBox.style.display = 'none';
+        regBox.style.display = 'block';
+        title.innerText = '학생 회원가입';
+      } else {
+        loginBox.style.display = 'block';
+        regBox.style.display = 'none';
+        title.innerText = '학생 / 조교 로그인';
+      }
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const payload = {
+        username: document.getElementById('loginUsername').value,
+        password: document.getElementById('loginPassword').value
+      };
+      try {
+        const resp = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (resp.ok) {
+          alert(`환영합니다, ${res.user.name}님!`);
+          window.location.reload();
+        } else {
+          alert(res.detail || '로그인 실패');
+        }
+      } catch (e) {
+        alert('로그인 처리 중 오류 발생');
+      }
+    }
+
+    async function handleRegisterSubmit(e) {
+      e.preventDefault();
+      const payload = {
+        username: document.getElementById('regUsername').value,
+        name: document.getElementById('regName').value,
+        phone: document.getElementById('regPhone').value,
+        password: document.getElementById('regPassword').value
+      };
+      try {
+        const resp = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (resp.ok) {
+          alert(res.message);
+          toggleAuthMode('login');
+        } else {
+          alert(res.detail || '회원가입 실패');
+        }
+      } catch (e) {
+        alert('회원가입 중 오류 발생');
+      }
+    }
+
+    async function handleLogout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      window.location.reload();
+    }
+
+    async function openMyReservationsModal() {
+      openModal('myReservationsModal');
+      const tbody = document.getElementById('myReservationTableBody');
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 1.5rem;">불러오는 중...</td></tr>';
+      try {
+        const resp = await fetch('/api/reservations/my');
+        const data = await resp.json();
+        if (!data.reservations || data.reservations.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #94A3B8;">신청한 예약 내역이 없습니다.</td></tr>';
+          return;
+        }
+        let html = '';
+        data.reservations.forEach(r => {
+          let badgeStyle = 'background: #DEF7EC; color: #03543F;';
+          if (r.status === '대기') badgeStyle = 'background: #FEF3C7; color: #92400E;';
+          if (r.status === '반려') badgeStyle = 'background: #FDE8E8; color: #9B1C1C;';
+          html += `<tr style="border-bottom: 1px solid var(--border); text-align: center;"><td style="padding: 0.5rem; font-weight: 700; color: #1E3A8A;">${r.classroom_code}호</td><td style="padding: 0.5rem;">${r.res_date} (${r.start_time}~${r.end_time})</td><td style="padding: 0.5rem;">${r.purpose_category}</td><td style="padding: 0.5rem;">${r.headcount}명</td><td style="padding: 0.5rem;"><span style="padding: 2px 6px; border-radius: 10px; font-weight: 700; font-size: 0.75rem; ${badgeStyle}">${r.status}</span></td><td style="padding: 0.5rem; font-size: 0.75rem; color: #64748B;">${r.created_at}</td></tr>`;
+        });
+        tbody.innerHTML = html;
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: red;">내역 로드 실패</td></tr>';
+      }
+    }
+  </script>
+</body>
+</html>

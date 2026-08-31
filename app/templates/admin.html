@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>집현전 조교 관리실 - 국사학과 강의실 대여 관리</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    .admin-tab-btn {
+      padding: 0.6rem 1.1rem;
+      border: none;
+      background: none;
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: #64748B;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      transition: all 0.15s;
+    }
+    .admin-tab-btn.active {
+      color: #1E3A8A;
+      border-bottom-color: #1E3A8A;
+    }
+    .admin-section {
+      display: none;
+    }
+    .admin-section.active {
+      display: block;
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #CBD5E1; transition: .2s; border-radius: 24px;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px;
+      background-color: white; transition: .2s; border-radius: 50%;
+    }
+    input:checked + .slider { background-color: #10B981; }
+    input:checked + .slider:before { transform: translateX(20px); }
+  </style>
+</head>
+<body>
+  <header style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);">
+    <div class="header-container">
+      <a href="/" class="brand">
+        <div class="brand-icon" style="background: #3B82F6; color: white;">조</div>
+        <div class="brand-text">
+          <h1>집현전 관리자 대시보드</h1>
+          <p>국사학과 사무실 강의실 관리 시스템</p>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <div style="display: flex; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.1); padding: 0.35rem 0.75rem; border-radius: 20px;">
+          <i class="fa-solid fa-bell" style="color: #F59E0B;"></i>
+          <span style="font-size: 0.8rem;">신청 알림음</span>
+          <label class="switch">
+            <input type="checkbox" id="alarmToggle" checked onchange="toggleAlarmSound(this.checked)">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <button onclick="testChimeSound()" class="btn btn-outline btn-sm" title="알림음 테스트">
+          <i class="fa-solid fa-volume-high"></i> 소리 테스트
+        </button>
+        <a href="/" class="btn btn-outline btn-sm">
+          <i class="fa-solid fa-desktop"></i> 학생/대여 화면 보기
+        </a>
+        <button onclick="handleLogout()" class="btn btn-outline btn-sm">로그아웃</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 상단 대시보드 상태 요약 카드 -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
+      <div class="card" style="margin-bottom: 0; padding: 1rem; border-left: 4px solid #F59E0B;">
+        <div style="font-size: 0.8rem; color: #64748B; font-weight: 600;">승인 대기 신청 건</div>
+        <div style="font-size: 1.75rem; font-weight: 800; color: #D97706;" id="statPendingCount">0</div>
+      </div>
+      <div class="card" style="margin-bottom: 0; padding: 1rem; border-left: 4px solid #2563EB;">
+        <div style="font-size: 0.8rem; color: #64748B; font-weight: 600;">오늘 대여 및 수업</div>
+        <div style="font-size: 1.75rem; font-weight: 800; color: #2563EB;" id="statTodayCount">0</div>
+      </div>
+      <div class="card" style="margin-bottom: 0; padding: 1rem; border-left: 4px solid #10B981;">
+        <div style="font-size: 0.8rem; color: #64748B; font-weight: 600;">운영 중인 공간</div>
+        <div style="font-size: 1.75rem; font-weight: 800; color: #10B981;" id="statRoomCount">3</div>
+      </div>
+      <div class="card" style="margin-bottom: 0; padding: 1rem; border-left: 4px solid #0D9488;">
+        <div style="font-size: 0.8rem; color: #64748B; font-weight: 600;">엑셀 파일 동기화</div>
+        <div style="font-size: 0.9rem; font-weight: 700; color: #0F766E; margin-top: 0.5rem;" id="statExcelStatus">
+          <button onclick="triggerExcelSync()" class="btn btn-sm btn-success" style="padding: 0.2rem 0.6rem;">지금 동기화</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 네비게이션 -->
+    <div class="card" style="padding: 0 1rem; margin-bottom: 1rem;">
+      <div style="display: flex; gap: 0.5rem; overflow-x: auto; border-bottom: 1px solid var(--border);">
+        <button class="admin-tab-btn active" onclick="switchAdminTab('tabApprovals')">
+          <i class="fa-solid fa-list-check"></i> 신청 승인 & 대여 관리
+        </button>
+        <button class="admin-tab-btn" onclick="switchAdminTab('tabRecurring')">
+          <i class="fa-solid fa-calendar-days"></i> 장기/정기 대여 일괄 등록
+        </button>
+        <button class="admin-tab-btn" onclick="switchAdminTab('tabClassrooms')">
+          <i class="fa-solid fa-door-open"></i> 강의실 및 공간 관리
+        </button>
+        <button class="admin-tab-btn" onclick="switchAdminTab('tabExcel')">
+          <i class="fa-solid fa-file-excel"></i> 엑셀 대장 연동
+        </button>
+        <button class="admin-tab-btn" onclick="switchAdminTab('tabSMS')">
+          <i class="fa-solid fa-comment-sms"></i> 문자 발송 & 환경설정
+        </button>
+      </div>
+    </div>
+
+    <!-- 탭 1: 신청 승인 및 대여 관리 -->
+    <div id="tabApprovals" class="admin-section active">
+      <!-- 승인 대기 신청 목록 -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <i class="fa-solid fa-bell" style="color: #F59E0B;"></i>
+            <span>승인 대기 신청 목록 (선착순 검토)</span>
+          </div>
+          <button onclick="loadAdminData()" class="btn btn-secondary btn-sm"><i class="fa-solid fa-arrows-rotate"></i> 새로고침</button>
+        </div>
+        <div style="overflow-x: auto;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+            <thead>
+              <tr style="background: #FEF3C7; color: #92400E; text-align: center;">
+                <th style="padding: 0.6rem;">신청일시</th>
+                <th style="padding: 0.6rem;">강의실</th>
+                <th style="padding: 0.6rem;">이용일자</th>
+                <th style="padding: 0.6rem;">시간대</th>
+                <th style="padding: 0.6rem;">대여자 성명</th>
+                <th style="padding: 0.6rem;">연락처</th>
+                <th style="padding: 0.6rem;">인원</th>
+                <th style="padding: 0.6rem;">사용 목적</th>
+                <th style="padding: 0.6rem;">상세 내용</th>
+                <th style="padding: 0.6rem;">관리 작업</th>
+              </tr>
+            </thead>
+            <tbody id="pendingListTbody">
+              <tr><td colspan="10" style="text-align: center; padding: 2rem; color: #94A3B8;">대기 중인 신청 건이 없습니다.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 전체 대여 내역 필터 및 조회 -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <i class="fa-solid fa-table-list" style="color: #1E3A8A;"></i>
+            <span>전체 대여 및 수업 내역 관리</span>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <input type="date" id="adminFilterDate" class="form-control" style="width: auto; padding: 0.3rem 0.5rem;" onchange="loadAdminData()">
+            <select id="adminFilterRoom" class="form-control" style="width: auto; padding: 0.3rem 0.5rem;" onchange="loadAdminData()">
+              <option value="">전체 공간</option>
+            </select>
+            <select id="adminFilterStatus" class="form-control" style="width: auto; padding: 0.3rem 0.5rem;" onchange="loadAdminData()">
+              <option value="">전체 상태</option>
+              <option value="승인">승인</option>
+              <option value="대기">대기</option>
+              <option value="반려">반려</option>
+            </select>
+          </div>
+        </div>
+        <div style="overflow-x: auto;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+            <thead>
+              <tr style="background: #F1F5F9; border-bottom: 2px solid var(--border); text-align: center;">
+                <th style="padding: 0.6rem;">ID</th>
+                <th style="padding: 0.6rem;">강의실</th>
+                <th style="padding: 0.6rem;">구분</th>
+                <th style="padding: 0.6rem;">이용일자</th>
+                <th style="padding: 0.6rem;">시간대</th>
+                <th style="padding: 0.6rem;">대여자 (연락처)</th>
+                <th style="padding: 0.6rem;">인원</th>
+                <th style="padding: 0.6rem;">사용 목적</th>
+                <th style="padding: 0.6rem;">상태</th>
+                <th style="padding: 0.6rem;">작업</th>
+              </tr>
+            </thead>
+            <tbody id="allReservationsTbody">
+              <tr><td colspan="10" style="text-align: center; padding: 2rem;">데이터를 불러오는 중입니다...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 2: 장기/정기 대여 일괄 등록 -->
+    <div id="tabRecurring" class="admin-section">
+      <div class="card" style="max-width: 800px; margin: 0 auto;">
+        <div class="card-header">
+          <div class="card-title">
+            <i class="fa-solid fa-calendar-days" style="color: #2563EB;"></i>
+            <span>정기 수업 및 장기 대여 일괄 등록 마법사</span>
+          </div>
+        </div>
+        <form onsubmit="handleRecurringSubmit(event)">
+          <div class="modal-body">
+            <p style="font-size: 0.85rem; color: #64748B; margin-bottom: 1rem;">
+              학기 정규 수업, 대학원 정기 세미나 등 반복되는 일정을 시작일부터 종료일까지 요일별로 한 번에 일괄 등록합니다.
+            </p>
+
+            <div class="form-group">
+              <label class="form-label">대상 공간 선택 *</label>
+              <select id="recRoom" class="form-control" required></select>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">시작 일자 *</label>
+                <input type="date" id="recStartDate" class="form-control" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">종료 일자 *</label>
+                <input type="date" id="recEndDate" class="form-control" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">반복 요일 선택 (복수 선택 가능) *</label>
+              <div style="display: flex; gap: 1rem; flex-wrap: wrap; background: #F8FAFC; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border);">
+                <label><input type="checkbox" name="recDay" value="0"> 월요일</label>
+                <label><input type="checkbox" name="recDay" value="1"> 화요일</label>
+                <label><input type="checkbox" name="recDay" value="2"> 수요일</label>
+                <label><input type="checkbox" name="recDay" value="3"> 목요일</label>
+                <label><input type="checkbox" name="recDay" value="4"> 금요일</label>
+                <label><input type="checkbox" name="recDay" value="5"> 토요일</label>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">시작 시간 *</label>
+                <select id="recStartTime" class="form-control" required>
+                  <option value="09:00">09:00</option>
+                  <option value="10:00">10:00</option>
+                  <option value="11:00">11:00</option>
+                  <option value="12:00">12:00</option>
+                  <option value="13:00">13:00</option>
+                  <option value="14:00">14:00</option>
+                  <option value="15:00">15:00</option>
+                  <option value="16:00">16:00</option>
+                  <option value="17:00">17:00</option>
+                  <option value="18:00">18:00</option>
+                  <option value="19:00">19:00</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">종료 시간 *</label>
+                <select id="recEndTime" class="form-control" required>
+                  <option value="10:00">10:00</option>
+                  <option value="11:00">11:00</option>
+                  <option value="12:00">12:00</option>
+                  <option value="13:00">13:00</option>
+                  <option value="14:00">14:00</option>
+                  <option value="15:00">15:00</option>
+                  <option value="16:00">16:00</option>
+                  <option value="17:00">17:00</option>
+                  <option value="18:00">18:00</option>
+                  <option value="19:00">19:00</option>
+                  <option value="20:00">20:00</option>
+                  <option value="21:00">21:00</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">구분 *</label>
+                <select id="recRentalType" class="form-control" required>
+                  <option value="수업">수업</option>
+                  <option value="일반대여">일반대여</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">목적 카테고리 *</label>
+                <select id="recCategory" class="form-control" required>
+                  <option value="수업">수업</option>
+                  <option value="대학원세미나">대학원세미나</option>
+                  <option value="회의">회의</option>
+                  <option value="스터디">스터디</option>
+                  <option value="기타 모임">기타 모임</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">담당 교수 / 대여자 성명 *</label>
+                <input type="text" id="recName" class="form-control" placeholder="예: 김교수 / 학과사무실" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">연락처 *</label>
+                <input type="tel" id="recPhone" class="form-control" placeholder="010-0000-0000" required>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">예상 인원수 *</label>
+                <input type="number" id="recHeadcount" class="form-control" value="20" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">상세 교과목명 / 목적</label>
+                <input type="text" id="recPurposeDetail" class="form-control" placeholder="예: 한국고대사연구 세미나">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="submit" class="btn btn-primary" style="width: 100%;">
+              <i class="fa-solid fa-layer-group"></i> 정기 일정 일괄 생성 및 등록
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 탭 3: 강의실 및 공간 관리 (신규 요구사항 완벽 대응) -->
+    <div id="tabClassrooms" class="admin-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <i class="fa-solid fa-door-open" style="color: #0D9488;"></i>
+            <span>강의실 및 대여 공간 관리 (추가 / 변경 / 비활성화)</span>
+          </div>
+          <button onclick="openNewRoomModal()" class="btn btn-primary btn-sm">
+            <i class="fa-solid fa-plus"></i> 새 공간 추가
+          </button>
+        </div>
+        <p style="font-size: 0.85rem; color: #64748B; margin-bottom: 1rem;">
+          시설물 변경이나 신규 공간 추가 시 언제든 등록 및 수정할 수 있습니다.
+        </p>
+        <div style="overflow-x: auto;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+            <thead>
+              <tr style="background: #F1F5F9; border-bottom: 2px solid var(--border); text-align: center;">
+                <th style="padding: 0.6rem;">공간 코드</th>
+                <th style="padding: 0.6rem;">강의실 명칭</th>
+                <th style="padding: 0.6rem;">수용 인원</th>
+                <th style="padding: 0.6rem;">구비 시설물</th>
+                <th style="padding: 0.6rem;">학생 신청 권한</th>
+                <th style="padding: 0.6rem;">운영 상태</th>
+                <th style="padding: 0.6rem;">관리</th>
+              </tr>
+            </thead>
+            <tbody id="roomsTableTbody">
+              <tr><td colspan="7" style="text-align: center; padding: 2rem;">공간 목록 로딩 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 4: 엑셀 대장 연동 -->
+    <div id="tabExcel" class="admin-section">
+      <div class="card" style="max-width: 750px; margin: 0 auto;">
+        <div class="card-header">
+          <div class="card-title">
+            <i class="fa-solid fa-file-excel" style="color: #10B981;"></i>
+            <span>엑셀(.xlsx) 파일 실시간 양방향 연동</span>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div style="background: #ECFDF5; border-left: 4px solid #10B981; padding: 0.8rem 1rem; border-radius: 6px; margin-bottom: 1.25rem; font-size: 0.875rem; color: #065F46;">
+            <strong>* 양방향 연동 안내</strong>: 시스템의 모든 예약 및 강의실 데이터는 바탕화면의 <strong>[집현전_강의실예약대장.xlsx]</strong> 파일과 실시간 동기화됩니다.
+          </div>
+
+          <div style="margin-bottom: 1.25rem;">
+            <div style="font-weight: 700; font-size: 0.9rem; color: #1E293B; margin-bottom: 0.25rem;">현재 엑셀 파일 위치:</div>
+            <div style="background: #F1F5F9; padding: 0.5rem 0.75rem; border-radius: 6px; font-family: monospace; font-size: 0.85rem; color: #334155; word-break: break-all;" id="excelFilePathDisplay">
+              C:\Users\국사학과\Desktop\사무실 작업 자료실\집현전_강의실예약대장.xlsx
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+            <button onclick="triggerExcelExport()" class="btn btn-primary" style="padding: 0.8rem;">
+              <i class="fa-solid fa-file-export"></i> 시스템 ➔ 엑셀로 내보내기
+            </button>
+            <button onclick="triggerExcelImport()" class="btn btn-success" style="padding: 0.8rem;">
+              <i class="fa-solid fa-file-import"></i> 엑셀 파일 ➔ 시스템으로 가져오기
+            </button>
+          </div>
+
+          <div style="margin-top: 1rem; text-align: center;">
+            <a href="/api/admin/excel/download" class="btn btn-secondary" style="width: 100%;">
+              <i class="fa-solid fa-download"></i> 엑셀 파일 직접 다운로드
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 5: 문자 발송 및 환경설정 -->
+    <div id="tabSMS" class="admin-section">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+        <!-- 환경설정 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-sliders" style="color: #64748B;"></i>
+              <span>시스템 환경설정</span>
+            </div>
+          </div>
+          <form onsubmit="saveSettings(event)">
+            <div class="modal-body" style="padding: 0.5rem 0;">
+              <div class="form-group">
+                <label class="form-label">승인 시 자동 문자 발송</label>
+                <select id="setSmsAuto" class="form-control">
+                  <option value="true">사용 (승인 즉시 자동 발송)</option>
+                  <option value="false">미사용</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">SMS 발송 엔진</label>
+                <select id="setSmsProvider" class="form-control">
+                  <option value="mock">모의 발송 모드 (테스트용/비용 미발생)</option>
+                  <option value="coolsms">CoolSMS / Solapi API</option>
+                  <option value="aligo">알리고(Aligo) SMS API</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">발신 전화번호 (학과사무실)</label>
+                <input type="text" id="setSmsSender" class="form-control" placeholder="02-1234-5678">
+              </div>
+              <div class="form-group">
+                <label class="form-label">SMS API Key</label>
+                <input type="text" id="setSmsApiKey" class="form-control" placeholder="API Key">
+              </div>
+              <div class="form-group">
+                <label class="form-label">SMS API Secret</label>
+                <input type="password" id="setSmsApiSecret" class="form-control" placeholder="API Secret">
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">설정 저장</button>
+          </form>
+        </div>
+
+        <!-- SMS 발송 로그 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-comment-sms" style="color: #2563EB;"></i>
+              <span>최근 문자 발송 이력</span>
+            </div>
+          </div>
+          <div style="overflow-y: auto; max-height: 400px;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+              <thead>
+                <tr style="background: #F1F5F9; border-bottom: 1px solid var(--border); text-align: center;">
+                  <th style="padding: 0.4rem;">수신자</th>
+                  <th style="padding: 0.4rem;">메시지 내용</th>
+                  <th style="padding: 0.4rem;">상태</th>
+                  <th style="padding: 0.4rem;">발송시각</th>
+                </tr>
+              </thead>
+              <tbody id="smsLogsTbody">
+                <tr><td colspan="4" style="text-align: center; padding: 1.5rem;">이력 로딩 중...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 공간 추가/수정 모달 -->
+  <div class="modal-overlay" id="roomModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="roomModalTitle" style="font-size: 1.1rem; color: #0F172A;">강의실/공간 정보 설정</h3>
+        <button onclick="closeModal('roomModal')" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: #64748B;">&times;</button>
+      </div>
+      <form id="roomForm" onsubmit="handleRoomSave(event)">
+        <input type="hidden" id="roomEditMode" value="create">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">공간 코드 * (예: 인317, 인107)</label>
+              <input type="text" id="rmCode" class="form-control" required placeholder="예: 인317">
+            </div>
+            <div class="form-group">
+              <label class="form-label">수용 정원 (명) *</label>
+              <input type="number" id="rmCapacity" class="form-control" value="30" required>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">강의실 명칭 *</label>
+            <input type="text" id="rmName" class="form-control" required placeholder="예: 인문관 317호 (세미나실)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">구비 시설물 (콤마로 구분)</label>
+            <input type="text" id="rmEquipment" class="form-control" placeholder="예: 빔프로젝터, 마이크, 전자교탁">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">학생 신청 가능 여부 *</label>
+              <select id="rmAllowStudent" class="form-control">
+                <option value="1">가능 (학생 빈 시간대 신청 허용)</option>
+                <option value="0">불가 (조교/학과 전용)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">운영 상태 *</label>
+              <select id="rmIsActive" class="form-control">
+                <option value="1">운영 중 (대여 가능)</option>
+                <option value="0">운영 중단 / 점검 중</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">설명 / 비고</label>
+            <input type="text" id="rmDesc" class="form-control" placeholder="특이사항">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" onclick="closeModal('roomModal')" class="btn btn-secondary">취소</button>
+          <button type="submit" class="btn btn-primary">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    let adminRooms = [];
+    let adminReservations = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadAdminData();
+      loadSettings();
+      loadSmsLogs();
+      const soundEnabled = localStorage.getItem('alarm_sound_enabled') !== 'false';
+      document.getElementById('alarmToggle').checked = soundEnabled;
+    });
+
+    function toggleAlarmSound(checked) {
+      soundPlayer.setSoundEnabled(checked);
+      alert(`알림음이 ${checked ? '켜졌습니다 (ON)' : '꺼졌습니다 (OFF)'}.`);
+    }
+
+    function testChimeSound() {
+      soundPlayer.playChime();
+    }
+
+    function switchAdminTab(tabId) {
+      document.querySelectorAll('.admin-tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.admin-section').forEach(sec => sec.classList.remove('active'));
+      event.currentTarget.classList.add('active');
+      document.getElementById(tabId).classList.add('active');
+    }
+
+    async function loadAdminData() {
+      // 1. 공간 로드
+      const roomResp = await fetch('/api/classrooms');
+      const roomData = await roomResp.json();
+      adminRooms = roomData.classrooms;
+      document.getElementById('statRoomCount').innerText = adminRooms.filter(r => r.is_active).length;
+      renderRoomsTable();
+      populateAdminFilters();
+
+      // 2. 예약 데이터 로드
+      const fDate = document.getElementById('adminFilterDate').value;
+      const fRoom = document.getElementById('adminFilterRoom').value;
+      const fStatus = document.getElementById('adminFilterStatus').value;
+
+      let url = '/api/reservations?';
+      if (fDate) url += `date=${fDate}&`;
+      if (fRoom) url += `classroom_code=${fRoom}&`;
+      if (fStatus) url += `status=${fStatus}&`;
+
+      const resResp = await fetch(url);
+      const resData = await resResp.json();
+      adminReservations = resData.reservations;
+
+      renderPendingTable();
+      renderAllReservationsTable();
+    }
+
+    function populateAdminFilters() {
+      const fRoom = document.getElementById('adminFilterRoom');
+      const recRoom = document.getElementById('recRoom');
+      fRoom.innerHTML = '<option value="">전체 공간</option>';
+      recRoom.innerHTML = '';
+      adminRooms.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.code;
+        opt.text = `${r.code}호 (${r.name})`;
+        fRoom.appendChild(opt);
+        const opt2 = opt.cloneNode(true);
+        recRoom.appendChild(opt2);
+      });
+    }
+
+    function renderPendingTable() {
+      const tbody = document.getElementById('pendingListTbody');
+      const pendingList = adminReservations.filter(r => r.status === '대기');
+      document.getElementById('statPendingCount').innerText = pendingList.length;
+
+      const todayStr = formatDate(new Date());
+      const todayCount = adminReservations.filter(r => r.res_date === todayStr && r.status === '승인').length;
+      document.getElementById('statTodayCount').innerText = todayCount;
+
+      if (pendingList.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem; color: #94A3B8;">대기 중인 신청 건이 없습니다.</td></tr>';
+        return;
+      }
+
+      let html = '';
+      pendingList.forEach(r => {
+        html += `
+          <tr style="border-bottom: 1px solid var(--border); text-align: center;">
+            <td style="padding: 0.6rem; font-size: 0.75rem; color: #64748B;">${r.created_at}</td>
+            <td style="padding: 0.6rem; font-weight: 700; color: #1E3A8A;">${r.classroom_code}호</td>
+            <td style="padding: 0.6rem;">${r.res_date}</td>
+            <td style="padding: 0.6rem; font-weight: 600;">${r.start_time}~${r.end_time}</td>
+            <td style="padding: 0.6rem;">${r.applicant_name}</td>
+            <td style="padding: 0.6rem;"><a href="tel:${r.applicant_phone}">${r.applicant_phone}</a></td>
+            <td style="padding: 0.6rem;">${r.headcount}명</td>
+            <td style="padding: 0.6rem;"><span style="background: #E0E7FF; color: #3730A3; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 0.75rem;">${r.purpose_category}</span></td>
+            <td style="padding: 0.6rem; font-size: 0.75rem; color: #475569;">${r.purpose_detail || '-'}</td>
+            <td style="padding: 0.6rem;">
+              <button onclick="approveReservation(${r.id})" class="btn btn-success btn-sm"><i class="fa-solid fa-check"></i> 승인+문자</button>
+              <button onclick="rejectReservation(${r.id})" class="btn btn-danger btn-sm"><i class="fa-solid fa-xmark"></i> 반려</button>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+    }
+
+    function renderAllReservationsTable() {
+      const tbody = document.getElementById('allReservationsTbody');
+      if (adminReservations.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem; color: #94A3B8;">조회된 내역이 없습니다.</td></tr>';
+        return;
+      }
+
+      let html = '';
+      adminReservations.forEach(r => {
+        let badgeStyle = 'background: #DEF7EC; color: #03543F;';
+        if (r.status === '대기') badgeStyle = 'background: #FEF3C7; color: #92400E;';
+        if (r.status === '반려') badgeStyle = 'background: #FDE8E8; color: #9B1C1C;';
+
+        let typeBadge = r.rental_type === '수업' ? '<span style="background: #DBEAFE; color: #1E40AF; padding: 2px 6px; border-radius: 4px; font-weight: 700;">수업</span>' : '<span style="background: #D1FAE5; color: #065F46; padding: 2px 6px; border-radius: 4px; font-weight: 700;">일반대여</span>';
+
+        html += `
+          <tr style="border-bottom: 1px solid var(--border); text-align: center;">
+            <td style="padding: 0.5rem; color: #64748B;">${r.id}</td>
+            <td style="padding: 0.5rem; font-weight: 700; color: #1E3A8A;">${r.classroom_code}호</td>
+            <td style="padding: 0.5rem;">${typeBadge}</td>
+            <td style="padding: 0.5rem;">${r.res_date}</td>
+            <td style="padding: 0.5rem;">${r.start_time} ~ ${r.end_time}</td>
+            <td style="padding: 0.5rem;">${r.applicant_name} (${r.applicant_phone})</td>
+            <td style="padding: 0.5rem;">${r.headcount}명</td>
+            <td style="padding: 0.5rem;">${r.purpose_category}</td>
+            <td style="padding: 0.5rem;"><span style="padding: 2px 6px; border-radius: 10px; font-weight: 700; font-size: 0.75rem; ${badgeStyle}">${r.status}</span></td>
+            <td style="padding: 0.5rem;">
+              <button onclick="deleteReservation(${r.id})" class="btn btn-secondary btn-sm" style="color: #DC2626;"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+    }
+
+    async function approveReservation(id) {
+      if (!confirm('이 신청을 최종 승인하시겠습니까?
+승인 시 대여자에게 승인 확인 문자가 자동 발송됩니다.')) return;
+      try {
+        const resp = await fetch(`/api/admin/approve/${id}`, { method: 'POST' });
+        const res = await resp.json();
+        if (resp.ok) {
+          alert(`[승인 완료] ${res.message}
+문자 결과: ${res.sms_result ? res.sms_result.message : '완료'}`);
+          loadAdminData();
+          loadSmsLogs();
+        } else {
+          alert(res.detail || '승인 실패');
+        }
+      } catch (e) {
+        alert('처리 중 오류 발생');
+      }
+    }
+
+    async function rejectReservation(id) {
+      const reason = prompt('반려 사유를 입력하세요:', '일정 중복 또는 학과 사정');
+      if (reason === null) return;
+      try {
+        const resp = await fetch(`/api/admin/reject/${id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason })
+        });
+        if (resp.ok) {
+          alert('반려 처리되었습니다.');
+          loadAdminData();
+        }
+      } catch (e) {
+        alert('처리 실패');
+      }
+    }
+
+    async function deleteReservation(id) {
+      if (!confirm(`예약 ID #${id} 건을 정말 삭제하시겠습니까?`)) return;
+      try {
+        const resp = await fetch(`/api/admin/reservations/${id}`, { method: 'DELETE' });
+        if (resp.ok) {
+          alert('삭제되었습니다.');
+          loadAdminData();
+        }
+      } catch (e) {
+        alert('삭제 실패');
+      }
+    }
+
+    // 장기/정기 일정 일괄 등록
+    async function handleRecurringSubmit(e) {
+      e.preventDefault();
+      const selectedDays = Array.from(document.querySelectorAll('input[name="recDay"]:checked')).map(cb => parseInt(cb.value));
+      if (selectedDays.length === 0) {
+        alert('최소 1개 이상의 요일을 선택해주세요.');
+        return;
+      }
+      const payload = {
+        classroom_code: document.getElementById('recRoom').value,
+        start_date: document.getElementById('recStartDate').value,
+        end_date: document.getElementById('recEndDate').value,
+        days_of_week: selectedDays,
+        start_time: document.getElementById('recStartTime').value,
+        end_time: document.getElementById('recEndTime').value,
+        rental_type: document.getElementById('recRentalType').value,
+        purpose_category: document.getElementById('recCategory').value,
+        applicant_name: document.getElementById('recName').value,
+        applicant_phone: document.getElementById('recPhone').value,
+        headcount: parseInt(document.getElementById('recHeadcount').value) || 20,
+        purpose_detail: document.getElementById('recPurposeDetail').value
+      };
+
+      try {
+        const resp = await fetch('/api/admin/recurring', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (resp.ok) {
+          alert(res.message);
+          switchAdminTab('tabApprovals');
+          loadAdminData();
+        } else {
+          alert(res.detail || '일괄 등록 실패');
+        }
+      } catch (e) {
+        alert('서버 오류 발생');
+      }
+    }
+
+    // 공간 관리 기능
+    function renderRoomsTable() {
+      const tbody = document.getElementById('roomsTableTbody');
+      let html = '';
+      adminRooms.forEach(r => {
+        const statusBadge = r.is_active ? '<span style="color:#059669; font-weight:700;">운영 중</span>' : '<span style="color:#DC2626; font-weight:700;">운영 중단</span>';
+        const studentBadge = r.allow_student ? '<span style="background:#DBEAFE; color:#1E40AF; padding:2px 6px; border-radius:4px; font-weight:700;">학생신청가능</span>' : '<span style="background:#F1F5F9; color:#64748B; padding:2px 6px; border-radius:4px; font-weight:700;">조교전용</span>';
+
+        html += `
+          <tr style="border-bottom: 1px solid var(--border); text-align: center;">
+            <td style="padding: 0.6rem; font-weight: 700; color: #1E3A8A;">${r.code}호</td>
+            <td style="padding: 0.6rem; text-align: left;">${r.name}</td>
+            <td style="padding: 0.6rem;">${r.capacity}명</td>
+            <td style="padding: 0.6rem; text-align: left; font-size: 0.75rem; color: #475569;">${r.equipment || '-'}</td>
+            <td style="padding: 0.6rem;">${studentBadge}</td>
+            <td style="padding: 0.6rem;">${statusBadge}</td>
+            <td style="padding: 0.6rem;">
+              <button onclick="editRoom('${r.code}')" class="btn btn-secondary btn-sm"><i class="fa-solid fa-pen-to-square"></i> 수정</button>
+              <button onclick="deleteRoom('${r.code}')" class="btn btn-secondary btn-sm" style="color: #DC2626;"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+    }
+
+    function openNewRoomModal() {
+      document.getElementById('roomEditMode').value = 'create';
+      document.getElementById('roomModalTitle').innerText = '새 강의실/공간 추가';
+      document.getElementById('rmCode').disabled = false;
+      document.getElementById('rmCode').value = '';
+      document.getElementById('rmName').value = '';
+      document.getElementById('rmCapacity').value = '30';
+      document.getElementById('rmEquipment').value = '';
+      document.getElementById('rmAllowStudent').value = '0';
+      document.getElementById('rmIsActive').value = '1';
+      document.getElementById('rmDesc').value = '';
+      openModal('roomModal');
+    }
+
+    function editRoom(code) {
+      const room = adminRooms.find(r => r.code === code);
+      if (!room) return;
+      document.getElementById('roomEditMode').value = 'edit';
+      document.getElementById('roomModalTitle').innerText = `공간 정보 수정 (${code}호)`;
+      document.getElementById('rmCode').value = room.code;
+      document.getElementById('rmCode').disabled = true;
+      document.getElementById('rmName').value = room.name;
+      document.getElementById('rmCapacity').value = room.capacity;
+      document.getElementById('rmEquipment').value = room.equipment || '';
+      document.getElementById('rmAllowStudent').value = String(room.allow_student);
+      document.getElementById('rmIsActive').value = String(room.is_active);
+      document.getElementById('rmDesc').value = room.description || '';
+      openModal('roomModal');
+    }
+
+    async function handleRoomSave(e) {
+      e.preventDefault();
+      const mode = document.getElementById('roomEditMode').value;
+      const code = document.getElementById('rmCode').value.trim();
+      const payload = {
+        code: code,
+        name: document.getElementById('rmName').value.trim(),
+        capacity: parseInt(document.getElementById('rmCapacity').value) || 30,
+        equipment: document.getElementById('rmEquipment').value.trim(),
+        allow_student: parseInt(document.getElementById('rmAllowStudent').value),
+        is_active: parseInt(document.getElementById('rmIsActive').value),
+        description: document.getElementById('rmDesc').value.trim()
+      };
+
+      try {
+        const url = mode === 'create' ? '/api/admin/classrooms' : `/api/admin/classrooms/${code}`;
+        const method = mode === 'create' ? 'POST' : 'PUT';
+        const resp = await fetch(url, {
+          method: method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (resp.ok) {
+          alert(res.message);
+          closeModal('roomModal');
+          loadAdminData();
+        } else {
+          alert(res.detail || '저장 실패');
+        }
+      } catch (e) {
+        alert('통신 오류');
+      }
+    }
+
+    async function deleteRoom(code) {
+      if (!confirm(`공간 '${code}'을(를) 삭제 또는 비활성화하시겠습니까?`)) return;
+      try {
+        const resp = await fetch(`/api/admin/classrooms/${code}`, { method: 'DELETE' });
+        const res = await resp.json();
+        if (resp.ok) {
+          alert(res.message);
+          loadAdminData();
+        }
+      } catch (e) {
+        alert('삭제 실패');
+      }
+    }
+
+    // 엑셀 동기화
+    async function triggerExcelExport() {
+      const resp = await fetch('/api/admin/excel/export', { method: 'POST' });
+      const res = await resp.json();
+      alert(res.message + `
+저장 경로: ${res.path}`);
+    }
+
+    async function triggerExcelImport() {
+      if (!confirm('바탕화면 엑셀 파일의 최신 내용을 데이터베이스로 동기화하시겠습니까?')) return;
+      const resp = await fetch('/api/admin/excel/import', { method: 'POST' });
+      const res = await resp.json();
+      alert(res.message);
+      loadAdminData();
+    }
+
+    function triggerExcelSync() {
+      triggerExcelImport();
+    }
+
+    // 설정 & SMS 로그
+    async function loadSettings() {
+      try {
+        const resp = await fetch('/api/admin/settings');
+        const data = await resp.json();
+        const s = data.settings;
+        if (s.sms_auto_send) document.getElementById('setSmsAuto').value = s.sms_auto_send.value;
+        if (s.sms_provider) document.getElementById('setSmsProvider').value = s.sms_provider.value;
+        if (s.sms_sender_number) document.getElementById('setSmsSender').value = s.sms_sender_number.value;
+        if (s.sms_api_key) document.getElementById('setSmsApiKey').value = s.sms_api_key.value;
+        if (s.sms_api_secret) document.getElementById('setSmsApiSecret').value = s.sms_api_secret.value;
+      } catch (e) {}
+    }
+
+    async function saveSettings(e) {
+      e.preventDefault();
+      const payload = {
+        settings: {
+          sms_auto_send: document.getElementById('setSmsAuto').value,
+          sms_provider: document.getElementById('setSmsProvider').value,
+          sms_sender_number: document.getElementById('setSmsSender').value,
+          sms_api_key: document.getElementById('setSmsApiKey').value,
+          sms_api_secret: document.getElementById('setSmsApiSecret').value
+        }
+      };
+      const resp = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const res = await resp.json();
+      alert(res.message);
+    }
+
+    async function loadSmsLogs() {
+      try {
+        const resp = await fetch('/api/admin/sms-logs');
+        const data = await resp.json();
+        const tbody = document.getElementById('smsLogsTbody');
+        if (!data.sms_logs || data.sms_logs.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 1.5rem; color: #94A3B8;">발송 이력이 없습니다.</td></tr>';
+          return;
+        }
+        let html = '';
+        data.sms_logs.forEach(s => {
+          html += `
+            <tr style="border-bottom: 1px solid var(--border); text-align: center;">
+              <td style="padding: 0.4rem; font-weight: 600;">${s.recipient_name} (${s.recipient_phone})</td>
+              <td style="padding: 0.4rem; text-align: left; font-size: 0.75rem;">${s.message}</td>
+              <td style="padding: 0.4rem;"><span style="color:#059669; font-weight:700;">${s.status}</span></td>
+              <td style="padding: 0.4rem; font-size: 0.75rem; color: #64748B;">${s.sent_at}</td>
+            </tr>
+          `;
+        });
+        tbody.innerHTML = html;
+      } catch (e) {}
+    }
+
+    async function handleLogout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      window.location.href = '/';
+    }
+  </script>
+</body>
+</html>
