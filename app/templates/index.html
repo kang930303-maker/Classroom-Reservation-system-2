@@ -6,6 +6,7 @@
   <title>집현전(集賢殿) - 국사학과 강의실 대여 및 이용 시스템</title>
   <link rel="stylesheet" href="/static/css/style.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
 </head>
 <body>
   <header>
@@ -91,7 +92,16 @@
           </button>
         </div>
       </div>
-      <div class="timetable-wrapper">
+      
+      <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; justify-content: flex-end;">
+        <button onclick="toggleView('timetable')" id="btnViewTimetable" class="btn btn-primary btn-sm"><i class="fa-solid fa-list"></i> 시간표</button>
+        <button onclick="toggleView('calendar')" id="btnViewCalendar" class="btn btn-outline btn-sm"><i class="fa-regular fa-calendar-days"></i> 월별 달력</button>
+      </div>
+      <div id="calendarView" style="display: none; background: white; padding: 15px; border-radius: 8px; font-size: 0.85rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+        <div id="calendar"></div>
+      </div>
+      <div class="timetable-wrapper" id="timetableView">
+
         <div class="timetable-grid" id="timetableGrid">
           <div class="grid-header-cell" style="grid-column: 1;">공간</div>
           <div class="grid-header-cell">08:00</div>

@@ -177,3 +177,84 @@ function generateQRCode(canvasId, text) {
 document.addEventListener('DOMContentLoaded', () => {
   initWebSocket();
 });
+
+
+// --- 캘린더 뷰 (FullCalendar) ---
+let calendar = null;
+
+function toggleView(viewType) {
+  const btnTimetable = document.getElementById('btnViewTimetable');
+  const btnCalendar = document.getElementById('btnViewCalendar');
+  const timetableView = document.getElementById('timetableView');
+  const calendarView = document.getElementById('calendarView');
+  
+  if (viewType === 'timetable') {
+    btnTimetable.className = 'btn btn-primary btn-sm';
+    btnCalendar.className = 'btn btn-outline btn-sm';
+    timetableView.style.display = 'block';
+    calendarView.style.display = 'none';
+  } else {
+    btnTimetable.className = 'btn btn-outline btn-sm';
+    btnCalendar.className = 'btn btn-primary btn-sm';
+    timetableView.style.display = 'none';
+    calendarView.style.display = 'block';
+    
+    if (!calendar) {
+      initCalendar();
+    } else {
+      calendar.render(); // resize fix
+    }
+  }
+}
+
+function initCalendar() {
+  const calendarEl = document.getElementById('calendar');
+  if (!calendarEl || typeof FullCalendar === 'undefined') return;
+  
+  calendar = new FullCalendar.Calendar(calendarEl, {
+    initialView: 'dayGridMonth',
+    locale: 'ko',
+    headerToolbar: {
+      left: 'prev,next today',
+      center: 'title',
+      right: 'dayGridMonth,timeGridWeek'
+    },
+    buttonText: {
+      today: '오늘',
+      month: '월간',
+      week: '주간'
+    },
+    height: 'auto',
+    events: [],
+    eventClick: function(info) {
+      const r = info.event.extendedProps;
+      alert(`[${r.classroom_code}] ${r.applicant_name}\n목적: ${r.purpose_category}\n시간: ${r.start_time} ~ ${r.end_time}\n상태: ${r.status}`);
+    }
+  });
+  calendar.render();
+  updateCalendarEvents();
+}
+
+function updateCalendarEvents() {
+  if (!calendar || !window.allReservations) return;
+  
+  // Clear old
+  calendar.removeAllEvents();
+  
+  // Add new
+  window.allReservations.forEach(r => {
+    let bgColor = '#059669'; // 일반대여
+    if (r.purpose_category === '수업') bgColor = '#2563EB';
+    if (r.status === '대기') bgColor = '#F59E0B';
+    if (r.status === '거절' || r.status === '취소') return;
+    
+    calendar.addEvent({
+      title: `${r.classroom_code} (${r.applicant_name})`,
+      start: `${r.res_date}T${r.start_time}:00`,
+      end: `${r.res_date}T${r.end_time}:00`,
+      backgroundColor: bgColor,
+      borderColor: bgColor,
+      extendedProps: r
+    });
+  });
+}

@@ -534,7 +534,31 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/app.js">
+  async function downloadExcel() {
+    try {
+      showToast('엑셀 파일을 생성하여 다운로드를 시작합니다...', 'info');
+      const response = await fetch('/api/admin/excel/download');
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = "집현전_대여현황대장.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        showToast('엑셀 파일 다운로드가 완료되었습니다.', 'success');
+      } else {
+        showToast('엑셀 다운로드 중 오류가 발생했습니다.', 'error');
+      }
+    } catch (e) {
+      console.error(e);
+      showToast('엑셀 다운로드 중 통신 오류가 발생했습니다.', 'error');
+    }
+  }
+
+</script>
   <script>
     let adminRooms = [];
     let adminReservations = [];
@@ -956,6 +980,30 @@
       await fetch('/api/auth/logout', { method: 'POST' });
       window.location.href = '/';
     }
-  </script>
+  
+  async function downloadExcel() {
+    try {
+      showToast('엑셀 파일을 생성하여 다운로드를 시작합니다...', 'info');
+      const response = await fetch('/api/admin/excel/download');
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = "집현전_대여현황대장.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        showToast('엑셀 파일 다운로드가 완료되었습니다.', 'success');
+      } else {
+        showToast('엑셀 다운로드 중 오류가 발생했습니다.', 'error');
+      }
+    } catch (e) {
+      console.error(e);
+      showToast('엑셀 다운로드 중 통신 오류가 발생했습니다.', 'error');
+    }
+  }
+
+</script>
 </body>
 </html>
